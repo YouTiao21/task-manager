@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <head>
 <!-- ⚠️ 依赖 CDN: ECharts 5.4.3 + SheetJS 0.18.5，离线环境图表/导出功能不可用 -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <meta charset="UTF-8">
 <title>多人协作任务管理系统</title>
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
@@ -294,7 +295,10 @@ label{display:block;margin-bottom:6px;font-size:13px;color:#555;font-weight:500}
 
 <script>
 // ========== 数据层 ==========
-const STORAGE_KEY = 'task_mgmt_system_v1';
+const SUPABASE_URL = 'https://acxfbueekpvnqiwxfbqg.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_iMuLcPo7rHzjeXp_zIeYJA_e4Gl0ClF';
+const _supabase = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
 const state = {
 members: [],
 tasks: [],
@@ -305,25 +309,65 @@ let currentDetailTaskId = null;
 
 const colors = ['#667eea','#764ba2','#f093fb','#4facfe','#43e97b','#fa709a','#feca57','#ff6b6b','#5f27cd','#00d2d3'];
 
-function loadData() {
+async function loadData() {
 try {
-const raw = localStorage.getItem(STORAGE_KEY);
+const [mRes, tRes] = await Promise.all([
+_supabase.from('members').select('*').order('created_at'),
+_supabase.from('tasks').select('*').order('created_at')
+]);
+if (!mRes.error && mRes.data.length > 0) {
+state.members = mRes.data;
+} else {
+const raw = localStorage.getItem('tm_backup');
 if (raw) {
 const data = JSON.parse(raw);
 state.members = data.members || [];
 state.tasks = data.tasks || [];
+await syncToCloud();
+}
+}
+if (!tRes.error && tRes.data.length > 0) {
+state.tasks = tRes.data;
+} else if (state.tasks.length === 0) {
+const raw = localStorage.getItem('tm_backup');
+if (raw) {
+const data = JSON.parse(raw);
+if (data.tasks) state.tasks = data.tasks;
+}
 }
 } catch (e) { console.error(e); }
 if (state.members.length === 0 && state.tasks.length === 0) {
 initDemoData();
+await syncToCloud();
 }
+renderMembers();
+renderTasks();
 }
 
-function saveData() {
-localStorage.setItem(STORAGE_KEY, JSON.stringify({members: state.members, tasks: state.tasks}));
+async function saveData() {
+localStorage.setItem('tm_backup', JSON.stringify({members: state.members, tasks: state.tasks}));
+await syncToCloud();
 }
 
-function initDemoData() {
+async function syncToCloud() {
+try {
+const { error: delM } = await _supabase.from('members').delete().neq('id', 'placeholder');
+if (delM && delM.code !== 'PGRST116') console.warn('del members:', delM);
+if (state.members.length > 0) {
+const { error: insM } = await _supabase.from('members').insert(state.members);
+if (insM) console.warn('ins members:', insM);
+}
+} catch(e) { console.warn('sync members:', e); }
+try {
+const { error: delT } = await _supabase.from('tasks').delete().neq('id', 'placeholder');
+if (delT && delT.code !== 'PGRST116') console.warn('del tasks:', delT);
+if (state.tasks.length > 0) {
+const tasks = state.tasks.map(t => ({...t, tags: t.tags || []}));
+const { error: insT } = await _supabase.from('tasks').insert(tasks);
+if (insT) console.warn('ins tasks:', insT);
+}
+} catch(e) { console.warn('sync tasks:', e); }
+}function initDemoData() {
 state.members = [
 {id: uid(), name: '张伟', role: '项目经理', color: '#667eea'},
 {id: uid(), name: '李娜', role: '前端工程师', color: '#f093fb'},
@@ -1040,10 +1084,10 @@ Object.values(state.charts).forEach(c => c && c.resize());
 });
 
 // ========== 初始化 ==========
-loadData();
+(async () => {
+await loadData();
 updateMemberSelectors();
-renderMembers();
-renderTasks();
+})();
 </script>
 </body>
 </html>
