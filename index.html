@@ -354,23 +354,15 @@ await syncToCloud();
 }
 
 async function syncToCloud() {
-try {
-const { error: delM } = await _supabase.from('members').delete().neq('id', 'placeholder');
-if (delM && delM.code !== 'PGRST116') console.warn('del members:', delM);
 if (state.members.length > 0) {
-const { error: insM } = await _supabase.from('members').insert(state.members);
-if (insM) console.warn('ins members:', insM);
+const { error: mErr } = await _supabase.from('members').upsert(state.members, { onConflict: 'id' });
+if (mErr) console.warn('upsert members:', mErr);
 }
-} catch(e) { console.warn('sync members:', e); }
-try {
-const { error: delT } = await _supabase.from('tasks').delete().neq('id', 'placeholder');
-if (delT && delT.code !== 'PGRST116') console.warn('del tasks:', delT);
 if (state.tasks.length > 0) {
 const tasks = state.tasks.map(t => ({...t, tags: t.tags || []}));
-const { error: insT } = await _supabase.from('tasks').insert(tasks);
-if (insT) console.warn('ins tasks:', insT);
+const { error: tErr } = await _supabase.from('tasks').upsert(tasks, { onConflict: 'id' });
+if (tErr) console.warn('upsert tasks:', tErr);
 }
-} catch(e) { console.warn('sync tasks:', e); }
 }function initDemoData() {
 state.members = [
 {id: uid(), name: '张伟', role: '项目经理', color: '#667eea'},
