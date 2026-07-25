@@ -310,6 +310,8 @@ let currentDetailTaskId = null;
 const colors = ['#667eea','#764ba2','#f093fb','#4facfe','#43e97b','#fa709a','#feca57','#ff6b6b','#5f27cd','#00d2d3'];
 
 async function loadData() {
+const raw = localStorage.getItem('tm_backup');
+const backup = raw ? JSON.parse(raw) : null;
 try {
 const [mRes, tRes] = await Promise.all([
 _supabase.from('members').select('*').order('created_at'),
@@ -317,34 +319,36 @@ _supabase.from('tasks').select('*').order('created_at')
 ]);
 if (!mRes.error && mRes.data.length > 0) {
 state.members = mRes.data;
-} else {
-const raw = localStorage.getItem('tm_backup');
-if (raw) {
-const data = JSON.parse(raw);
-state.members = data.members || [];
-state.tasks = data.tasks || [];
-await syncToCloud();
-}
 }
 if (!tRes.error && tRes.data.length > 0) {
 state.tasks = tRes.data;
-} else if (state.tasks.length === 0) {
-const raw = localStorage.getItem('tm_backup');
-if (raw) {
-const data = JSON.parse(raw);
-if (data.tasks) state.tasks = data.tasks;
-}
 }
 } catch (e) { console.error(e); }
-if (state.members.length === 0 && state.tasks.length === 0) {
-initDemoData();
-await syncToCloud();
+if (state.members.length === 0 && backup && backup.members) {
+state.members = backup.members;
 }
+if (state.tasks.length === 0 && backup && backup.tasks) {
+state.tasks = backup.tasks;
+}
+let needSync = false;
+if (state.members.length === 0) {
+state.members = [{id: uid(), name:'项目经理', role:'负责人', color:'#667eea'},{id: uid(), name:'成员A', role:'前端', color:'#4facfe'},{id: uid(), name:'成员B', role:'后端', color:'#43e97b'}];
+needSync = true;
+}
+if (state.tasks.length === 0) {
+const today = new Date(); const fmt = d => d.toISOString().slice(0,10); const addDays = (d,n) => {const x=new Date(d);x.setDate(x.getDate()+n);return x;};
+state.tasks = [
+{id: uid(), title:'需求分析', desc:'梳理核心需求', priority:'high', status:'done', assigneeId:state.members[0]?.id||'', startDate:fmt(addDays(today,-15)), deadline:fmt(addDays(today,-10)), tags:['需求'], estimatedHours:16, actualHours:18, progress:100},
+{id: uid(), title:'前端开发', desc:'页面搭建', priority:'medium', status:'progress', assigneeId:state.members[1]?.id||'', startDate:fmt(addDays(today,-7)), deadline:fmt(addDays(today,2)), tags:['前端'], estimatedHours:12, actualHours:8, progress:65},
+{id: uid(), title:'后端开发', desc:'API实现', priority:'high', status:'progress', assigneeId:state.members[2]?.id||'', startDate:fmt(addDays(today,-5)), deadline:fmt(addDays(today,5)), tags:['后端'], estimatedHours:32, actualHours:15, progress:50},
+{id: uid(), title:'联调测试', desc:'前后端联调', priority:'medium', status:'todo', assigneeId:state.members[0]?.id||'', startDate:fmt(addDays(today,1)), deadline:fmt(addDays(today,8)), tags:['测试'], estimatedHours:20, actualHours:0, progress:0},
+];
+needSync = true;
+}
+if (needSync) await syncToCloud();
 renderMembers();
 renderTasks();
-}
-
-async function saveData() {
+}async function saveData() {
 localStorage.setItem('tm_backup', JSON.stringify({members: state.members, tasks: state.tasks}));
 await syncToCloud();
 }
