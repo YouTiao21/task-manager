@@ -1,0 +1,1049 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<!-- ⚠️ 依赖 CDN: ECharts 5.4.3 + SheetJS 0.18.5，离线环境图表/导出功能不可用 -->
+<meta charset="UTF-8">
+<title>多人协作任务管理系统</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei",sans-serif;background:#f5f7fa;color:#2c3e50;min-height:100vh}
+header{background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);color:#fff;padding:16px 24px;box-shadow:0 2px 8px rgba(0,0,0,.1);position:sticky;top:0;z-index:100}
+header h1{font-size:20px;font-weight:600;display:inline-block;margin-right:32px;vertical-align:middle}
+nav{display:inline-block;vertical-align:middle}
+nav button{background:rgba(255,255,255,.15);color:#fff;border:none;padding:8px 18px;margin:0 4px;border-radius:6px;cursor:pointer;font-size:14px;transition:all .2s}
+nav button:hover{background:rgba(255,255,255,.25)}
+nav button.active{background:#fff;color:#667eea;font-weight:600}
+.export-btn{float:right;background:#27ae60 !important;font-weight:600}
+.export-btn:hover{background:#229954 !important}
+main{padding:24px;max-width:1600px;margin:0 auto}
+.view{display:none}
+.view.active{display:block}
+.card{background:#fff;border-radius:8px;padding:20px;box-shadow:0 1px 3px rgba(0,0,0,.06);margin-bottom:16px}
+.btn{padding:8px 16px;border:none;border-radius:6px;cursor:pointer;font-size:14px;transition:all .2s;font-weight:500}
+.btn-primary{background:#667eea;color:#fff}
+.btn-primary:hover{background:#5568d3}
+.btn-success{background:#27ae60;color:#fff}
+.btn-success:hover{background:#229954}
+.btn-danger{background:#e74c3c;color:#fff}
+.btn-danger:hover{background:#c0392b}
+.btn-secondary{background:#95a5a6;color:#fff}
+.btn-secondary:hover{background:#7f8c8d}
+.btn-sm{padding:4px 10px;font-size:12px}
+input,select,textarea{padding:8px 12px;border:1px solid #ddd;border-radius:6px;font-size:14px;font-family:inherit;width:100%;transition:border .2s}
+input:focus,select:focus,textarea:focus{outline:none;border-color:#667eea}
+label{display:block;margin-bottom:6px;font-size:13px;color:#555;font-weight:500}
+.form-group{margin-bottom:14px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.row-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px}
+.member-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px}
+.member-card{background:#fff;border-radius:8px;padding:18px;box-shadow:0 1px 3px rgba(0,0,0,.06);cursor:pointer;transition:all .2s;border:2px solid transparent;position:relative}
+.member-card:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(0,0,0,.1)}
+.member-card.selected{border-color:#667eea}
+.avatar{width:48px;height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:600;font-size:18px;margin-bottom:10px}
+.member-name{font-size:16px;font-weight:600;margin-bottom:4px}
+.member-role{color:#7f8c8d;font-size:13px;margin-bottom:10px}
+.member-stats{display:flex;justify-content:space-between;font-size:12px;color:#666;padding-top:10px;border-top:1px solid #f0f0f0}
+.member-actions{position:absolute;top:10px;right:10px;display:none;gap:4px}
+.member-card:hover .member-actions{display:flex}
+.task-list{width:100%;border-collapse:collapse}
+.task-list th{background:#f8f9fa;padding:12px;text-align:left;font-size:13px;color:#555;font-weight:600;border-bottom:2px solid #e9ecef}
+.task-list td{padding:12px;border-bottom:1px solid #f0f0f0;font-size:14px;vertical-align:middle}
+.task-list tr:hover{background:#f8f9fa}
+.priority{display:inline-block;padding:2px 8px;border-radius:4px;font-size:12px;font-weight:600}
+.priority-high{background:#fee;color:#c0392b}
+.priority-medium{background:#fef5e7;color:#e67e22}
+.priority-low{background:#e8f5e9;color:#27ae60}
+.tag{display:inline-block;padding:2px 8px;background:#e3f2fd;color:#1976d2;border-radius:4px;font-size:11px;margin-right:4px}
+.status{display:inline-block;padding:3px 10px;border-radius:12px;font-size:12px;font-weight:500}
+.status-todo{background:#ecf0f1;color:#7f8c8d}
+.status-progress{background:#fff3cd;color:#856404}
+.status-done{background:#d4edda;color:#155724}
+.progress-bar{width:100%;height:8px;background:#ecf0f1;border-radius:4px;overflow:hidden;margin-top:4px}
+.progress-fill{height:100%;background:linear-gradient(90deg,#667eea,#764ba2);transition:width .3s}
+.filter-bar{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px;padding:16px;background:#f8f9fa;border-radius:8px}
+.gantt-container{overflow-x:auto;background:#fff;border-radius:8px;padding:20px}
+.gantt-chart{position:relative;min-width:max-content}
+.gantt-header{display:flex;border-bottom:2px solid #e9ecef;padding-bottom:8px;margin-bottom:12px;font-size:12px;color:#666;position:sticky;top:0;background:#fff;z-index:5}
+.gantt-row{display:flex;align-items:center;height:40px;margin-bottom:6px;position:relative}
+.gantt-task{position:absolute;height:28px;border-radius:4px;display:flex;align-items:center;padding:0 10px;color:#fff;font-size:12px;cursor:pointer;overflow:hidden;transition:transform .2s}
+.gantt-task:hover{transform:scaleY(1.1);z-index:3}
+.gantt-task-progress{position:absolute;left:0;top:0;height:100%;background:rgba(0,0,0,.25);border-radius:4px 0 0 4px}
+.today-line{position:absolute;top:0;bottom:0;width:2px;background:#e74c3c;z-index:2;pointer-events:none}
+.today-line::before{content:"今日";position:absolute;top:-20px;left:-15px;background:#e74c3c;color:#fff;padding:2px 6px;font-size:11px;border-radius:3px;white-space:nowrap}
+.kanban{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.kanban-col{background:#f8f9fa;border-radius:8px;padding:14px;min-height:500px}
+.kanban-col h3{margin-bottom:12px;padding-bottom:8px;border-bottom:2px solid #e9ecef;display:flex;justify-content:space-between;align-items:center}
+.kanban-count{background:#95a5a6;color:#fff;border-radius:12px;padding:2px 10px;font-size:12px}
+.kanban-col[data-status="todo"] h3{border-color:#95a5a6}
+.kanban-col[data-status="progress"] h3{border-color:#f39c12}
+.kanban-col[data-status="done"] h3{border-color:#27ae60}
+.kanban-card{background:#fff;border-radius:6px;padding:12px;margin-bottom:10px;cursor:move;box-shadow:0 1px 3px rgba(0,0,0,.06);border-left:4px solid #95a5a6;transition:all .2s}
+.kanban-card:hover{box-shadow:0 4px 8px rgba(0,0,0,.1)}
+.kanban-card.dragging{opacity:.4}
+.kanban-col.drag-over{background:#e3f2fd}
+.kanban-placeholder{border:2px dashed #667eea;background:rgba(102,126,234,.08);border-radius:6px;margin-bottom:10px;height:60px;transition:all .15s}
+.kanban-placeholder.over{background:rgba(102,126,234,.18);border-color:#5568d3}
+.kanban-card.priority-high{border-left-color:#e74c3c}
+.kanban-card.priority-medium{border-left-color:#f39c12}
+.kanban-card.priority-low{border-left-color:#27ae60}
+.kanban-card-title{font-weight:600;margin-bottom:6px;font-size:14px}
+.kanban-card-meta{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#7f8c8d;margin-top:8px}
+.kanban-card-progress{margin-top:6px}
+.kanban-deadline{font-size:11px;padding:2px 6px;border-radius:3px;background:#ecf0f1}
+.kanban-deadline.urgent{background:#fee;color:#c0392b}
+.kanban-deadline.overdue{background:#c0392b;color:#fff}
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin-bottom:24px}
+.kpi-card{background:#fff;border-radius:8px;padding:20px;box-shadow:0 1px 3px rgba(0,0,0,.06);position:relative;overflow:hidden}
+.kpi-card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:#667eea}
+.kpi-card.success::before{background:#27ae60}
+.kpi-card.warning::before{background:#f39c12}
+.kpi-card.danger::before{background:#e74c3c}
+.kpi-label{font-size:13px;color:#7f8c8d;margin-bottom:8px}
+.kpi-value{font-size:28px;font-weight:700;color:#2c3e50}
+.charts-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.chart-box{background:#fff;border-radius:8px;padding:20px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.chart-box h3{margin-bottom:12px;font-size:15px;color:#2c3e50}
+.chart{width:100%;height:300px}
+.member-detail{display:grid;grid-template-columns:300px 1fr;gap:16px}
+.member-donut{text-align:center;padding:20px}
+.donut-container{position:relative;width:180px;height:180px;margin:0 auto}
+.modal{display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.5);z-index:1000;align-items:center;justify-content:center}
+.modal.show{display:flex}
+.modal-content{background:#fff;border-radius:8px;padding:24px;max-width:600px;width:90%;max-height:90vh;overflow-y:auto}
+.modal-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;padding-bottom:12px;border-bottom:1px solid #e9ecef}
+.modal-header h2{font-size:18px}
+.close{cursor:pointer;font-size:24px;color:#95a5a6;background:none;border:none}
+.modal-footer{display:flex;justify-content:flex-end;gap:10px;margin-top:20px;padding-top:16px;border-top:1px solid #e9ecef}
+.color-picker{display:flex;gap:8px;flex-wrap:wrap}
+.color-option{width:32px;height:32px;border-radius:50%;cursor:pointer;border:3px solid transparent;transition:transform .2s}
+.color-option:hover{transform:scale(1.1)}
+.color-option.selected{border-color:#333;transform:scale(1.1)}
+.empty-state{text-align:center;padding:40px;color:#95a5a6}
+.search-box{position:relative}
+.search-box input{padding-left:36px}
+.search-box::before{content:"🔍";position:absolute;left:12px;top:50%;transform:translateY(-50%);color:#95a5a6}
+.task-detail-info{display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:14px;margin-top:10px}
+.task-detail-info div{padding:8px;background:#f8f9fa;border-radius:4px}
+.task-detail-info strong{color:#667eea;margin-right:6px}
+.toast{position:fixed;bottom:24px;right:24px;background:#27ae60;color:#fff;padding:12px 20px;border-radius:6px;box-shadow:0 4px 12px rgba(0,0,0,.15);z-index:2000;animation:slideIn .3s}
+@keyframes slideIn{from{transform:translateX(100%);opacity:0}to{transform:translateX(0);opacity:1}}
+</style>
+</head>
+<body>
+<header>
+<h1>📋 多人协作任务管理系统</h1>
+<nav id="nav">
+<button data-view="members" class="active">👥 成员管理</button>
+<button data-view="tasks">📝 任务管理</button>
+<button data-view="progress">📊 进度管理</button>
+<button data-view="kanban">🎯 任务看板</button>
+<button data-view="dashboard">📈 数据看板</button>
+</nav>
+<button class="btn export-btn" id="exportBtn">📥 导出 Excel</button>
+</header>
+
+<main>
+<!-- 成员管理 -->
+<section class="view active" id="view-members">
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+<h2>团队成员</h2>
+<button class="btn btn-primary" onclick="openMemberModal()">+ 添加成员</button>
+</div>
+<div class="member-grid" id="memberGrid"></div>
+</section>
+
+<!-- 任务管理 -->
+<section class="view" id="view-tasks">
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+<h2>任务列表</h2>
+<button class="btn btn-primary" onclick="openTaskModal()">+ 添加任务</button>
+</div>
+<div class="filter-bar">
+<div class="search-box"><input id="filterSearch" placeholder="搜索关键字..." oninput="renderTasks()"></div>
+<select id="filterStatus" onchange="renderTasks()"><option value="">全部状态</option><option value="todo">待办</option><option value="progress">进行中</option><option value="done">已完成</option></select>
+<select id="filterPriority" onchange="renderTasks()"><option value="">全部优先级</option><option value="high">高</option><option value="medium">中</option><option value="low">低</option></select>
+<select id="filterMember" onchange="renderTasks()"><option value="">全部成员</option></select>
+<select id="filterTag" onchange="renderTasks()"><option value="">全部标签</option></select>
+</div>
+<div class="card" style="padding:0;overflow-x:auto">
+<table class="task-list" id="taskTable">
+<thead><tr><th>任务</th><th>优先级</th><th>状态</th><th>指派</th><th>截止</th><th>进度</th><th>工时</th><th>标签</th><th>操作</th></tr></thead>
+<tbody id="taskTableBody"></tbody>
+</table>
+</div>
+</section>
+
+<!-- 进度管理 -->
+<section class="view" id="view-progress">
+<h2 style="margin-bottom:16px">项目进度</h2>
+<div style="display:flex;gap:8px;margin-bottom:16px">
+<button class="btn btn-primary" id="ganttViewBtn" onclick="showGanttView()">📅 甘特图</button>
+<button class="btn btn-secondary" id="memberDetailBtn" onclick="showMemberDetailView()">👤 成员详情</button>
+</div>
+<div id="ganttView" class="gantt-container"></div>
+<div id="memberDetailView" style="display:none" class="member-detail">
+<div class="card">
+<h3 style="margin-bottom:12px">选择成员</h3>
+<select id="memberSelectForDetail" onchange="renderMemberDetail()" style="margin-bottom:20px"></select>
+<div class="member-donut">
+<h4 style="margin-bottom:12px">个人完成率</h4>
+<div class="donut-container" id="memberDonut"></div>
+<div id="memberStats" style="margin-top:16px;text-align:left"></div>
+</div>
+</div>
+<div class="card">
+<h3 style="margin-bottom:12px">个人任务列表</h3>
+<div id="memberTaskList"></div>
+</div>
+</div>
+</section>
+
+<!-- 任务看板 -->
+<section class="view" id="view-kanban">
+<h2 style="margin-bottom:16px">任务看板</h2>
+<div class="kanban">
+<div class="kanban-col" data-status="todo"><h3>待办 <span class="kanban-count" id="count-todo">0</span></h3><div class="kanban-list" data-status="todo"></div></div>
+<div class="kanban-col" data-status="progress"><h3>进行中 <span class="kanban-count" id="count-progress">0</span></h3><div class="kanban-list" data-status="progress"></div></div>
+<div class="kanban-col" data-status="done"><h3>已完成 <span class="kanban-count" id="count-done">0</span></h3><div class="kanban-list" data-status="done"></div></div>
+</div>
+</section>
+
+<!-- 数据看板 -->
+<section class="view" id="view-dashboard">
+<h2 style="margin-bottom:16px">数据看板</h2>
+<div class="kpi-grid" id="kpiGrid"></div>
+<div class="charts-grid">
+<div class="chart-box"><h3>成员负载（工时）</h3><div class="chart" id="chartLoad"></div></div>
+<div class="chart-box"><h3>优先级分布</h3><div class="chart" id="chartPriority"></div></div>
+<div class="chart-box"><h3>完成趋势（最近30天）</h3><div class="chart" id="chartTrend"></div></div>
+<div class="chart-box"><h3>工时占比</h3><div class="chart" id="chartHours"></div></div>
+</div>
+</section>
+</main>
+
+<!-- 成员编辑弹窗 -->
+<div class="modal" id="memberModal">
+<div class="modal-content">
+<div class="modal-header"><h2 id="memberModalTitle">添加成员</h2><button class="close" onclick="closeMemberModal()">×</button></div>
+<input type="hidden" id="memberId">
+<div class="form-group"><label>姓名</label><input id="memberName" placeholder="请输入姓名"></div>
+<div class="form-group"><label>角色</label><input id="memberRole" placeholder="如：前端工程师"></div>
+<div class="form-group"><label>头像颜色</label>
+<div class="color-picker" id="colorPicker">
+<div class="color-option selected" style="background:#667eea" data-color="#667eea"></div>
+<div class="color-option" style="background:#764ba2" data-color="#764ba2"></div>
+<div class="color-option" style="background:#f093fb" data-color="#f093fb"></div>
+<div class="color-option" style="background:#4facfe" data-color="#4facfe"></div>
+<div class="color-option" style="background:#43e97b" data-color="#43e97b"></div>
+<div class="color-option" style="background:#fa709a" data-color="#fa709a"></div>
+<div class="color-option" style="background:#feca57" data-color="#feca57"></div>
+<div class="color-option" style="background:#ff6b6b" data-color="#ff6b6b"></div>
+<div class="color-option" style="background:#5f27cd" data-color="#5f27cd"></div>
+<div class="color-option" style="background:#00d2d3" data-color="#00d2d3"></div>
+</div>
+</div>
+<div class="modal-footer">
+<button class="btn btn-secondary" onclick="closeMemberModal()">取消</button>
+<button class="btn btn-primary" onclick="saveMember()">保存</button>
+</div>
+</div>
+</div>
+
+<!-- 任务编辑弹窗 -->
+<div class="modal" id="taskModal">
+<div class="modal-content">
+<div class="modal-header"><h2 id="taskModalTitle">添加任务</h2><button class="close" onclick="closeTaskModal()">×</button></div>
+<input type="hidden" id="taskId">
+<div class="form-group"><label>标题</label><input id="taskTitle" placeholder="任务标题"></div>
+<div class="form-group"><label>描述</label><textarea id="taskDesc" rows="2" placeholder="任务详细描述"></textarea></div>
+<div class="row-3">
+<div class="form-group"><label>优先级</label><select id="taskPriority"><option value="low">低</option><option value="medium" selected>中</option><option value="high">高</option></select></div>
+<div class="form-group"><label>状态</label><select id="taskStatus"><option value="todo">待办</option><option value="progress">进行中</option><option value="done">已完成</option></select></div>
+<div class="form-group"><label>指派成员</label><select id="taskAssignee"><option value="">未指派</option></select></div>
+</div>
+<div class="row-3">
+<div class="form-group"><label>开始日期</label><input type="date" id="taskStartDate"></div>
+<div class="form-group"><label>截止日期</label><input type="date" id="taskDeadline"></div>
+<div class="form-group"><label>标签（逗号分隔）</label><input id="taskTags" placeholder="如:前端,紧急"></div>
+</div>
+<div class="row-3">
+<div class="form-group"><label>预计工时</label><input type="number" id="taskEstimatedHours" min="0" step="0.5" value="0"></div>
+<div class="form-group"><label>实际工时</label><input type="number" id="taskActualHours" min="0" step="0.5" value="0"></div>
+<div class="form-group"><label>进度（%）</label><input type="number" id="taskProgress" min="0" max="100" value="0"></div>
+</div>
+<div class="modal-footer">
+<button class="btn btn-secondary" onclick="closeTaskModal()">取消</button>
+<button class="btn btn-primary" onclick="saveTask()">保存</button>
+</div>
+</div>
+</div>
+
+<!-- 任务详情弹窗 -->
+<div class="modal" id="taskDetailModal">
+<div class="modal-content">
+<div class="modal-header"><h2 id="taskDetailTitle">任务详情</h2><button class="close" onclick="closeTaskDetail()">×</button></div>
+<div id="taskDetailContent"></div>
+<div class="modal-footer">
+<button class="btn btn-primary" onclick="editTaskFromDetail()">编辑</button>
+<button class="btn btn-secondary" onclick="closeTaskDetail()">关闭</button>
+</div>
+</div>
+</div>
+
+<script>
+// ========== 数据层 ==========
+const STORAGE_KEY = 'task_mgmt_system_v1';
+const state = {
+members: [],
+tasks: [],
+charts: {}
+};
+let selectedMemberId = null;
+let currentDetailTaskId = null;
+
+const colors = ['#667eea','#764ba2','#f093fb','#4facfe','#43e97b','#fa709a','#feca57','#ff6b6b','#5f27cd','#00d2d3'];
+
+function loadData() {
+try {
+const raw = localStorage.getItem(STORAGE_KEY);
+if (raw) {
+const data = JSON.parse(raw);
+state.members = data.members || [];
+state.tasks = data.tasks || [];
+}
+} catch (e) { console.error(e); }
+if (state.members.length === 0 && state.tasks.length === 0) {
+initDemoData();
+}
+}
+
+function saveData() {
+localStorage.setItem(STORAGE_KEY, JSON.stringify({members: state.members, tasks: state.tasks}));
+}
+
+function initDemoData() {
+state.members = [
+{id: uid(), name: '张伟', role: '项目经理', color: '#667eea'},
+{id: uid(), name: '李娜', role: '前端工程师', color: '#f093fb'},
+{id: uid(), name: '王强', role: '后端工程师', color: '#4facfe'},
+{id: uid(), name: '刘洋', role: 'UI设计师', color: '#43e97b'}
+];
+const today = new Date();
+const fmt = d => d.toISOString().slice(0,10);
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate()+n); return x; };
+const t = (i) => state.members[i].id;
+state.tasks = [
+{id: uid(), title:'需求分析', desc:'梳理项目核心需求', priority:'high', status:'done', assigneeId:t(0), startDate:fmt(addDays(today,-15)), deadline:fmt(addDays(today,-10)), tags:['需求','规划'], estimatedHours:16, actualHours:18, progress:100},
+{id: uid(), title:'UI设计稿', desc:'完成主要页面设计', priority:'high', status:'done', assigneeId:t(3), startDate:fmt(addDays(today,-12)), deadline:fmt(addDays(today,-5)), tags:['设计'], estimatedHours:24, actualHours:22, progress:100},
+{id: uid(), title:'前端架构搭建', desc:'初始化项目与路由', priority:'medium', status:'progress', assigneeId:t(1), startDate:fmt(addDays(today,-7)), deadline:fmt(addDays(today,2)), tags:['前端'], estimatedHours:12, actualHours:8, progress:65},
+{id: uid(), title:'后端API开发', desc:'核心接口实现', priority:'high', status:'progress', assigneeId:t(2), startDate:fmt(addDays(today,-5)), deadline:fmt(addDays(today,5)), tags:['后端','API'], estimatedHours:32, actualHours:15, progress:50},
+{id: uid(), title:'用户模块对接', desc:'前后端联调', priority:'medium', status:'todo', assigneeId:t(1), startDate:fmt(addDays(today,1)), deadline:fmt(addDays(today,8)), tags:['前端','联调'], estimatedHours:20, actualHours:0, progress:0},
+{id: uid(), title:'数据库设计', desc:'库表与索引设计', priority:'medium', status:'done', assigneeId:t(2), startDate:fmt(addDays(today,-14)), deadline:fmt(addDays(today,-9)), tags:['后端','DB'], estimatedHours:8, actualHours:10, progress:100},
+{id: uid(), title:'测试用例编写', desc:'功能与接口测试', priority:'low', status:'todo', assigneeId:t(0), startDate:fmt(addDays(today,3)), deadline:fmt(addDays(today,10)), tags:['测试'], estimatedHours:16, actualHours:0, progress:0}
+];
+saveData();
+}
+
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
+
+// ========== 视图切换 ==========
+document.getElementById('nav').addEventListener('click', e => {
+if (e.target.tagName !== 'BUTTON') return;
+document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+e.target.classList.add('active');
+const view = e.target.dataset.view;
+document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+document.getElementById('view-' + view).classList.add('active');
+if (view === 'progress') renderGantt();
+if (view === 'kanban') renderKanban();
+if (view === 'dashboard') renderDashboard();
+if (view === 'tasks') renderTasks();
+});
+
+// ========== 成员管理 ==========
+function renderMembers() {
+const grid = document.getElementById('memberGrid');
+if (state.members.length === 0) {
+grid.innerHTML = '<div class="empty-state">暂无成员，点击右上角添加</div>';
+return;
+}
+grid.innerHTML = state.members.map(m => {
+const tasks = state.tasks.filter(t => t.assigneeId === m.id);
+const done = tasks.filter(t => t.status === 'done').length;
+const total = tasks.length;
+const rate = total ? Math.round(done / total * 100) : 0;
+return `<div class="member-card ${selectedMemberId===m.id?'selected':''}" onclick="selectMember('${m.id}')">
+<div class="member-actions">
+<button class="btn btn-sm btn-primary" onclick="event.stopPropagation();openMemberModal('${m.id}')">编辑</button>
+<button class="btn btn-sm btn-danger" onclick="event.stopPropagation();deleteMember('${m.id}')">删除</button>
+</div>
+<div class="avatar" style="background:${m.color}">${m.name.slice(0,1)}</div>
+<div class="member-name">${escapeHtml(m.name)}</div>
+<div class="member-role">${escapeHtml(m.role || '')}</div>
+<div class="progress-bar"><div class="progress-fill" style="width:${rate}%"></div></div>
+<div class="member-stats">
+<span>任务 ${total}</span>
+<span>完成率 ${rate}%</span>
+</div>
+</div>`;
+}).join('');
+}
+
+function selectMember(id) {
+selectedMemberId = id;
+renderMembers();
+showMemberDetailView();
+}
+
+function openMemberModal(id) {
+document.getElementById('memberModal').classList.add('show');
+document.getElementById('memberModalTitle').textContent = id ? '编辑成员' : '添加成员';
+document.getElementById('memberId').value = id || '';
+if (id) {
+const m = state.members.find(x => x.id === id);
+document.getElementById('memberName').value = m.name;
+document.getElementById('memberRole').value = m.role || '';
+document.querySelectorAll('.color-option').forEach(o => o.classList.toggle('selected', o.dataset.color === m.color));
+} else {
+document.getElementById('memberName').value = '';
+document.getElementById('memberRole').value = '';
+}
+}
+
+function closeMemberModal() { document.getElementById('memberModal').classList.remove('show'); }
+
+document.getElementById('colorPicker').addEventListener('click', e => {
+if (e.target.classList.contains('color-option')) {
+document.querySelectorAll('.color-option').forEach(o => o.classList.remove('selected'));
+e.target.classList.add('selected');
+}
+});
+
+function saveMember() {
+const name = document.getElementById('memberName').value.trim();
+const role = document.getElementById('memberRole').value.trim();
+const color = document.querySelector('.color-option.selected').dataset.color;
+const id = document.getElementById('memberId').value;
+if (!name) { toast('请输入姓名'); return; }
+if (id) {
+const m = state.members.find(x => x.id === id);
+m.name = name; m.role = role; m.color = color;
+} else {
+state.members.push({id: uid(), name, role, color});
+}
+saveData();
+closeMemberModal();
+renderMembers();
+updateMemberSelectors();
+toast(id ? '已更新' : '已添加');
+}
+
+function deleteMember(id) {
+if (!confirm('确认删除该成员？相关任务将变为未指派。')) return;
+state.members = state.members.filter(m => m.id !== id);
+state.tasks.forEach(t => { if (t.assigneeId === id) t.assigneeId = ''; });
+saveData();
+renderMembers();
+updateMemberSelectors();
+toast('已删除');
+}
+
+function updateMemberSelectors() {
+const opts = '<option value="">全部成员</option>' + state.members.map(m => `<option value="${m.id}">${escapeHtml(m.name)}</option>`).join('');
+const opts2 = '<option value="">未指派</option>' + state.members.map(m => `<option value="${m.id}">${escapeHtml(m.name)}</option>`).join('');
+document.getElementById('filterMember').innerHTML = opts;
+document.getElementById('taskAssignee').innerHTML = opts2;
+document.getElementById('memberSelectForDetail').innerHTML = state.members.map(m => `<option value="${m.id}">${escapeHtml(m.name)}</option>`).join('');
+}
+
+// ========== 任务管理 ==========
+function renderTasks() {
+updateMemberSelectors();
+updateTagSelector();
+const kw = document.getElementById('filterSearch').value.toLowerCase();
+const st = document.getElementById('filterStatus').value;
+const pr = document.getElementById('filterPriority').value;
+const mb = document.getElementById('filterMember').value;
+const tg = document.getElementById('filterTag').value;
+const list = state.tasks.filter(t => {
+if (kw && !(t.title.toLowerCase().includes(kw) || (t.desc||'').toLowerCase().includes(kw))) return false;
+if (st && t.status !== st) return false;
+if (pr && t.priority !== pr) return false;
+if (mb && t.assigneeId !== mb) return false;
+if (tg && !(t.tags||[]).includes(tg)) return false;
+return true;
+});
+const tbody = document.getElementById('taskTableBody');
+if (list.length === 0) {
+tbody.innerHTML = '<tr><td colspan="9" class="empty-state">暂无任务</td></tr>';
+return;
+}
+tbody.innerHTML = list.map(t => {
+const assignee = state.members.find(m => m.id === t.assigneeId);
+const tags = (t.tags||[]).map(x => `<span class="tag">${escapeHtml(x)}</span>`).join('');
+return `<tr>
+<td><strong>${escapeHtml(t.title)}</strong><div style="font-size:12px;color:#7f8c8d">${escapeHtml((t.desc||'').slice(0,40))}</div></td>
+<td><span class="priority priority-${t.priority}">${priorityText(t.priority)}</span></td>
+<td><span class="status status-${t.status}">${statusText(t.status)}</span></td>
+<td>${assignee ? `<span style="display:inline-flex;align-items:center;gap:6px"><span style="width:20px;height:20px;border-radius:50%;background:${assignee.color};color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:11px">${assignee.name.slice(0,1)}</span>${escapeHtml(assignee.name)}</span>` : '<span style="color:#95a5a6">未指派</span>'}</td>
+<td>${t.deadline||''}</td>
+<td><div style="display:flex;align-items:center;gap:6px"><div class="progress-bar" style="flex:1"><div class="progress-fill" style="width:${t.progress}%"></div></div><span style="font-size:12px">${t.progress}%</span></div></td>
+<td>${t.actualHours}/${t.estimatedHours}h</td>
+<td>${tags}</td>
+<td>
+<button class="btn btn-sm btn-primary" onclick="openTaskModal('${t.id}')">编辑</button>
+<button class="btn btn-sm btn-danger" onclick="deleteTask('${t.id}')">删除</button>
+</td>
+</tr>`;
+}).join('');
+}
+
+function updateTagSelector() {
+const tags = new Set();
+state.tasks.forEach(t => (t.tags||[]).forEach(x => tags.add(x)));
+const cur = document.getElementById('filterTag').value;
+document.getElementById('filterTag').innerHTML = '<option value="">全部标签</option>' + Array.from(tags).map(t => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join('');
+document.getElementById('filterTag').value = cur;
+}
+
+function openTaskModal(id) {
+document.getElementById('taskModal').classList.add('show');
+document.getElementById('taskModalTitle').textContent = id ? '编辑任务' : '添加任务';
+document.getElementById('taskId').value = id || '';
+updateMemberSelectors();
+if (id) {
+const t = state.tasks.find(x => x.id === id);
+document.getElementById('taskTitle').value = t.title;
+document.getElementById('taskDesc').value = t.desc || '';
+document.getElementById('taskPriority').value = t.priority;
+document.getElementById('taskStatus').value = t.status;
+document.getElementById('taskAssignee').value = t.assigneeId || '';
+document.getElementById('taskStartDate').value = t.startDate || '';
+document.getElementById('taskDeadline').value = t.deadline || '';
+document.getElementById('taskTags').value = (t.tags||[]).join(',');
+document.getElementById('taskEstimatedHours').value = t.estimatedHours || 0;
+document.getElementById('taskActualHours').value = t.actualHours || 0;
+document.getElementById('taskProgress').value = t.progress || 0;
+} else {
+const today = new Date().toISOString().slice(0,10);
+const week = new Date(); week.setDate(week.getDate()+7);
+document.getElementById('taskTitle').value = '';
+document.getElementById('taskDesc').value = '';
+document.getElementById('taskPriority').value = 'medium';
+document.getElementById('taskStatus').value = 'todo';
+document.getElementById('taskAssignee').value = '';
+document.getElementById('taskStartDate').value = today;
+document.getElementById('taskDeadline').value = week.toISOString().slice(0,10);
+document.getElementById('taskTags').value = '';
+document.getElementById('taskEstimatedHours').value = 8;
+document.getElementById('taskActualHours').value = 0;
+document.getElementById('taskProgress').value = 0;
+}
+}
+
+function closeTaskModal() { document.getElementById('taskModal').classList.remove('show'); }
+
+function saveTask() {
+const title = document.getElementById('taskTitle').value.trim();
+if (!title) { toast('请输入标题'); return; }
+const data = {
+title,
+desc: document.getElementById('taskDesc').value.trim(),
+priority: document.getElementById('taskPriority').value,
+status: document.getElementById('taskStatus').value,
+assigneeId: document.getElementById('taskAssignee').value,
+startDate: document.getElementById('taskStartDate').value,
+deadline: document.getElementById('taskDeadline').value,
+tags: document.getElementById('taskTags').value.split(',').map(s => s.trim()).filter(Boolean),
+estimatedHours: parseFloat(document.getElementById('taskEstimatedHours').value) || 0,
+actualHours: parseFloat(document.getElementById('taskActualHours').value) || 0,
+progress: Math.min(100, Math.max(0, parseInt(document.getElementById('taskProgress').value) || 0))
+};
+if (data.status === 'done' && data.progress < 100) data.progress = 100;
+const id = document.getElementById('taskId').value;
+if (id) {
+Object.assign(state.tasks.find(t => t.id === id), data);
+} else {
+state.tasks.push({id: uid(), ...data});
+}
+saveData();
+closeTaskModal();
+renderTasks();
+toast(id ? '已更新' : '已添加');
+}
+
+function deleteTask(id) {
+if (!confirm('确认删除该任务？')) return;
+state.tasks = state.tasks.filter(t => t.id !== id);
+saveData();
+renderTasks();
+toast('已删除');
+}
+
+function openTaskDetail(id) {
+currentDetailTaskId = id;
+const t = state.tasks.find(x => x.id === id);
+if (!t) return;
+const assignee = state.members.find(m => m.id === t.assigneeId);
+document.getElementById('taskDetailTitle').textContent = t.title;
+const tags = (t.tags||[]).map(x => `<span class="tag">${escapeHtml(x)}</span>`).join('') || '-';
+const overdue = t.deadline && t.status !== 'done' && new Date(t.deadline) < new Date(new Date().toDateString());
+document.getElementById('taskDetailContent').innerHTML = `
+<p style="margin-bottom:12px;color:#555">${escapeHtml(t.desc || '无描述')}</p>
+<div class="task-detail-info">
+<div><strong>优先级</strong><span class="priority priority-${t.priority}">${priorityText(t.priority)}</span></div>
+<div><strong>状态</strong><span class="status status-${t.status}">${statusText(t.status)}</span></div>
+<div><strong>指派</strong>${assignee ? escapeHtml(assignee.name) : '未指派'}</div>
+<div><strong>开始</strong>${t.startDate||'-'}</div>
+<div><strong>截止</strong>${t.deadline||'-'} ${overdue?'<span style="color:#e74c3c">(已逾期)</span>':''}</div>
+<div><strong>标签</strong>${tags}</div>
+<div><strong>预计工时</strong>${t.estimatedHours}h</div>
+<div><strong>实际工时</strong>${t.actualHours}h</div>
+</div>
+<div style="margin-top:12px"><strong>进度：</strong>${t.progress}%<div class="progress-bar" style="margin-top:6px"><div class="progress-fill" style="width:${t.progress}%"></div></div></div>
+`;
+document.getElementById('taskDetailModal').classList.add('show');
+}
+
+function closeTaskDetail() { document.getElementById('taskDetailModal').classList.remove('show'); }
+function editTaskFromDetail() { closeTaskDetail(); openTaskModal(currentDetailTaskId); }
+
+// ========== 甘特图 ==========
+function renderGantt() {
+const container = document.getElementById('ganttView');
+const tasks = state.tasks.filter(t => t.startDate && t.deadline);
+if (tasks.length === 0) {
+container.innerHTML = '<div class="empty-state">暂无带日期的任务</div>';
+return;
+}
+let minDate = new Date(), maxDate = new Date();
+tasks.forEach(t => {
+const s = new Date(t.startDate), e = new Date(t.deadline);
+if (s < minDate) minDate = s;
+if (e > maxDate) maxDate = e;
+});
+minDate.setDate(minDate.getDate() - 2);
+maxDate.setDate(maxDate.getDate() + 3);
+const dayMs = 86400000;
+const totalDays = Math.ceil((maxDate - minDate) / dayMs);
+const colWidth = 36;
+const labelWidth = 160;
+const today = new Date(); today.setHours(0,0,0,0);
+const todayX = labelWidth + ((today - minDate) / dayMs) * colWidth;
+let html = '<div class="gantt-chart" style="position:relative">';
+html += `<div class="gantt-header" style="padding-left:${labelWidth}px">`;
+for (let i = 0; i < totalDays; i++) {
+const d = new Date(minDate.getTime() + i * dayMs);
+const isToday = d.getTime() === today.getTime();
+const isWeekend = d.getDay() === 0 || d.getDay() === 6;
+html += `<div style="width:${colWidth}px;text-align:center;${isToday?'color:#e74c3c;font-weight:700':isWeekend?'color:#bbb':''}">${d.getMonth()+1}/${d.getDate()}</div>`;
+}
+html += '</div>';
+const rows = tasks.map(t => {
+const s = new Date(t.startDate), e = new Date(t.deadline);
+const x = labelWidth + ((s - minDate) / dayMs) * colWidth;
+const w = Math.max(colWidth, ((e - s) / dayMs) * colWidth + colWidth);
+const color = t.priority === 'high' ? '#e74c3c' : t.priority === 'medium' ? '#f39c12' : '#27ae60';
+return {t, x, w, color};
+});
+rows.forEach(r => {
+html += `<div class="gantt-row" style="padding-left:0">
+<div style="position:sticky;left:0;width:${labelWidth}px;padding-right:10px;font-size:13px;background:#fff;z-index:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${escapeHtml(r.t.title)}">${escapeHtml(r.t.title)}</div>
+<div class="gantt-task" style="left:${r.x}px;width:${r.w}px;background:${r.color}" onclick="openTaskDetail('${r.t.id}')" title="${escapeHtml(r.t.title)} ${r.t.startDate} ~ ${r.t.deadline}">
+<div class="gantt-task-progress" style="width:${r.t.progress}%"></div>
+<span style="position:relative;z-index:1">${escapeHtml(r.t.title)} (${r.t.progress}%)</span>
+</div>
+</div>`;
+});
+html += `<div class="today-line" style="left:${todayX}px"></div>`;
+html += '</div>';
+container.innerHTML = html;
+container.style.overflowX = 'auto';
+}
+
+function showGanttView() {
+document.getElementById('ganttView').style.display = '';
+document.getElementById('memberDetailView').style.display = 'none';
+document.getElementById('ganttViewBtn').classList.replace('btn-secondary','btn-primary');
+document.getElementById('memberDetailBtn').classList.replace('btn-primary','btn-secondary');
+renderGantt();
+}
+
+function showMemberDetailView() {
+document.getElementById('ganttView').style.display = 'none';
+document.getElementById('memberDetailView').style.display = '';
+document.getElementById('memberDetailBtn').classList.replace('btn-secondary','btn-primary');
+document.getElementById('ganttViewBtn').classList.replace('btn-primary','btn-secondary');
+if (state.members.length > 0 && !document.getElementById('memberSelectForDetail').value) {
+document.getElementById('memberSelectForDetail').value = state.members[0].id;
+}
+renderMemberDetail();
+}
+
+function renderMemberDetail() {
+const id = document.getElementById('memberSelectForDetail').value;
+if (!id) return;
+const m = state.members.find(x => x.id === id);
+const tasks = state.tasks.filter(t => t.assigneeId === id);
+const total = tasks.length;
+const done = tasks.filter(t => t.status === 'done').length;
+const progress = tasks.filter(t => t.status === 'progress').length;
+const todo = tasks.filter(t => t.status === 'todo').length;
+const estSum = tasks.reduce((s, t) => s + (t.estimatedHours || 0), 0);
+const actSum = tasks.reduce((s, t) => s + (t.actualHours || 0), 0);
+const rate = total ? Math.round(done / total * 100) : 0;
+const chart = echarts.init(document.getElementById('memberDonut'));
+chart.setOption({
+series: [{
+type: 'gauge',
+startAngle: 90,
+endAngle: -270,
+radius: '90%',
+pointer: { show: false },
+progress: { show: true, overlap: false, roundCap: true, clip: false, itemStyle: { color: m.color } },
+axisLine: { lineStyle: { width: 14, color: [[1, '#ecf0f1']] } },
+splitLine: { show: false },
+axisTick: { show: false },
+axisLabel: { show: false },
+data: [{ value: rate }],
+title: { show: true, offsetCenter: ['0%', '0%'], fontSize: 24, fontWeight: 700, color: m.color, formatter: rate + '%' },
+detail: { show: false }
+}],
+tooltip: { show: false }
+});
+state.charts.memberDonut = chart;
+document.getElementById('memberStats').innerHTML = `
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+<div style="padding:10px;background:#f8f9fa;border-radius:4px"><div style="font-size:12px;color:#7f8c8d">总任务</div><div style="font-size:20px;font-weight:600">${total}</div></div>
+<div style="padding:10px;background:#f8f9fa;border-radius:4px"><div style="font-size:12px;color:#7f8c8d">已完成</div><div style="font-size:20px;font-weight:600;color:#27ae60">${done}</div></div>
+<div style="padding:10px;background:#f8f9fa;border-radius:4px"><div style="font-size:12px;color:#7f8c8d">进行中</div><div style="font-size:20px;font-weight:600;color:#f39c12">${progress}</div></div>
+<div style="padding:10px;background:#f8f9fa;border-radius:4px"><div style="font-size:12px;color:#7f8c8d">待办</div><div style="font-size:20px;font-weight:600;color:#95a5a6">${todo}</div></div>
+<div style="padding:10px;background:#f8f9fa;border-radius:4px"><div style="font-size:12px;color:#7f8c8d">预计工时</div><div style="font-size:20px;font-weight:600">${estSum}h</div></div>
+<div style="padding:10px;background:#f8f9fa;border-radius:4px"><div style="font-size:12px;color:#7f8c8d">实际工时</div><div style="font-size:20px;font-weight:600;color:#e74c3c">${actSum}h</div></div>
+</div>
+`;
+const list = document.getElementById('memberTaskList');
+if (tasks.length === 0) {
+list.innerHTML = '<div class="empty-state">暂无任务</div>';
+return;
+}
+list.innerHTML = tasks.map(t => {
+const overdue = t.deadline && t.status !== 'done' && new Date(t.deadline) < new Date(new Date().toDateString());
+return `<div style="padding:12px;border:1px solid #f0f0f0;border-radius:6px;margin-bottom:8px;cursor:pointer" onclick="openTaskDetail('${t.id}')">
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+<strong>${escapeHtml(t.title)}</strong>
+<span class="priority priority-${t.priority}">${priorityText(t.priority)}</span>
+</div>
+<div style="display:flex;justify-content:space-between;font-size:12px;color:#7f8c8d;margin-bottom:6px">
+<span>${statusText(t.status)}</span>
+<span>截止: ${t.deadline||'-'} ${overdue?'<span style="color:#e74c3c">(逾期)</span>':''}</span>
+</div>
+<div class="progress-bar"><div class="progress-fill" style="width:${t.progress}%"></div></div>
+<div style="font-size:11px;color:#95a5a6;margin-top:4px">${t.progress}% · ${t.actualHours}/${t.estimatedHours}h</div>
+</div>`;
+}).join('');
+}
+
+// ========== 任务看板 ==========
+function renderKanban() {
+const cols = {todo: [], progress: [], done: []};
+state.tasks.forEach(t => { if (cols[t.status]) cols[t.status].push(t); });
+Object.keys(cols).forEach(status => {
+const col = document.querySelector(`.kanban-list[data-status="${status}"]`);
+document.getElementById('count-' + status).textContent = cols[status].length;
+col.innerHTML = cols[status].map(t => kanbanCardHtml(t)).join('');
+});
+setupDragDrop();
+}
+
+function kanbanCardHtml(t) {
+const assignee = state.members.find(m => m.id === t.assigneeId);
+let deadlineHtml = '';
+if (t.deadline) {
+const d = new Date(t.deadline);
+const today = new Date(); today.setHours(0,0,0,0);
+const diff = Math.ceil((d - today) / 86400000);
+let cls = 'kanban-deadline';
+if (diff < 0 && t.status !== 'done') cls += ' overdue';
+else if (diff <= 2 && t.status !== 'done') cls += ' urgent';
+deadlineHtml = `<span class="${cls}">${diff < 0 ? '逾期' : diff + '天'}</span>`;
+}
+return `<div class="kanban-card priority-${t.priority}" draggable="true" data-id="${t.id}">
+<div style="display:flex;justify-content:space-between;align-items:start;margin-bottom:6px">
+<div class="kanban-card-title">${escapeHtml(t.title)}</div>
+${assignee ? `<div style="width:24px;height:24px;border-radius:50%;background:${assignee.color};color:#fff;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600" title="${escapeHtml(assignee.name)}">${assignee.name.slice(0,1)}</div>` : ''}
+</div>
+<div style="font-size:12px;color:#7f8c8d;margin-bottom:6px">${escapeHtml((t.desc||'').slice(0,60))}</div>
+<div class="kanban-card-progress"><div class="progress-bar"><div class="progress-fill" style="width:${t.progress}%"></div></div></div>
+<div class="kanban-card-meta">
+<span>${t.progress}%</span>
+${deadlineHtml}
+</div>
+<div style="margin-top:6px;font-size:11px;color:#95a5a6">${(t.tags||[]).map(x=>`<span class="tag">${escapeHtml(x)}</span>`).join('')}</div>
+</div>`;
+}
+
+function setupDragDrop() {
+let draggedId = null;
+let placeholder = document.createElement('div');
+placeholder.className = 'kanban-placeholder';
+
+document.querySelectorAll('.kanban-card').forEach(card => {
+card.addEventListener('dragstart', e => {
+draggedId = card.dataset.id;
+e.dataTransfer.effectAllowed = 'move';
+card.classList.add('dragging');
+});
+card.addEventListener('dragend', () => {
+card.classList.remove('dragging');
+if (placeholder.parentNode) placeholder.parentNode.removeChild(placeholder);
+document.querySelectorAll('.kanban-col').forEach(c => c.classList.remove('drag-over'));
+draggedId = null;
+});
+});
+
+document.querySelectorAll('.kanban-list').forEach(col => {
+col.addEventListener('dragover', e => {
+e.preventDefault();
+e.dataTransfer.dropEffect = 'move';
+col.parentElement.classList.add('drag-over');
+
+if (!draggedId) return;
+const afterCard = getCardAfterPosition(col, e.clientY);
+if (afterCard) {
+col.insertBefore(placeholder, afterCard);
+} else {
+col.appendChild(placeholder);
+}
+});
+col.addEventListener('dragleave', e => {
+if (!col.contains(e.relatedTarget)) {
+col.parentElement.classList.remove('drag-over');
+if (placeholder.parentNode) placeholder.parentNode.removeChild(placeholder);
+}
+});
+col.addEventListener('drop', e => {
+e.preventDefault();
+col.parentElement.classList.remove('drag-over');
+if (placeholder.parentNode) placeholder.parentNode.removeChild(placeholder);
+if (!draggedId) return;
+
+const t = state.tasks.find(x => x.id === draggedId);
+if (!t) return;
+const oldStatus = t.status;
+const newStatus = col.dataset.status;
+
+if (oldStatus !== newStatus) {
+t.status = newStatus;
+if (t.status === 'done' && t.progress < 100) t.progress = 100;
+if (t.status === 'progress' && t.progress === 100) t.progress = 50;
+}
+
+// 列内排序: 根据 placeholder 位置重新排列 state.tasks
+const cards = [...col.querySelectorAll('.kanban-card')];
+const draggedCard = cards.find(c => c.dataset.id === draggedId);
+if (draggedCard) {
+const afterCard = getCardAfterPosition(col, e.clientY);
+if (afterCard && afterCard !== draggedCard) {
+col.insertBefore(draggedCard, afterCard);
+} else if (!afterCard) {
+col.appendChild(draggedCard);
+}
+}
+// 同步 state.tasks 数组顺序
+cards.forEach(c => {
+const idx = state.tasks.findIndex(x => x.id === c.dataset.id);
+if (idx > -1) {
+state.tasks[idx]._kanbanOrder = newStatus + '_' + Array.from(col.children).indexOf(c);
+}
+});
+
+saveData();
+renderKanban();
+if (oldStatus !== newStatus) {
+toast('已移动到【' + statusText(t.status) + '】');
+}
+});
+});
+}
+
+function getCardAfterPosition(container, y) {
+const cards = [...container.querySelectorAll('.kanban-card:not(.dragging)')];
+return cards.reduce((closest, child) => {
+const box = child.getBoundingClientRect();
+const offset = y - box.top - box.height / 2;
+if (offset < 0 && offset > closest.offset) {
+return { offset: offset, element: child };
+} else {
+return closest;
+}
+}, { offset: -Infinity }).element;
+}
+
+// ========== 数据看板 ==========
+function renderDashboard() {
+const total = state.tasks.length;
+const done = state.tasks.filter(t => t.status === 'done').length;
+const rate = total ? Math.round(done / total * 100) : 0;
+const today = new Date(); today.setHours(0,0,0,0);
+const overdue = state.tasks.filter(t => t.deadline && t.status !== 'done' && new Date(t.deadline) < today).length;
+const estSum = state.tasks.reduce((s, t) => s + (t.estimatedHours || 0), 0);
+const actSum = state.tasks.reduce((s, t) => s + (t.actualHours || 0), 0);
+document.getElementById('kpiGrid').innerHTML = `
+<div class="kpi-card"><div class="kpi-label">总任务数</div><div class="kpi-value">${total}</div></div>
+<div class="kpi-card success"><div class="kpi-label">完成率</div><div class="kpi-value">${rate}%</div></div>
+<div class="kpi-card danger"><div class="kpi-label">逾期任务</div><div class="kpi-value">${overdue}</div></div>
+<div class="kpi-card warning"><div class="kpi-label">工时汇总</div><div class="kpi-value" style="font-size:20px">${actSum}/${estSum}h</div></div>
+`;
+const loadData = state.members.map(m => {
+const tasks = state.tasks.filter(t => t.assigneeId === m.id);
+return { name: m.name, est: tasks.reduce((s,t) => s + (t.estimatedHours||0), 0), act: tasks.reduce((s,t) => s + (t.actualHours||0), 0) };
+});
+loadChart('chartLoad', {
+tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+legend: { data: ['预计工时', '实际工时'] },
+grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
+xAxis: { type: 'value' },
+yAxis: { type: 'category', data: loadData.map(d => d.name) },
+series: [
+{ name: '预计工时', type: 'bar', stack: 'total', itemStyle: { color: '#667eea' }, data: loadData.map(d => d.est) },
+{ name: '实际工时', type: 'bar', stack: 'total', itemStyle: { color: '#f39c12' }, data: loadData.map(d => d.act) }
+]
+});
+const prCount = { high: 0, medium: 0, low: 0 };
+state.tasks.forEach(t => prCount[t.priority]++);
+loadChart('chartPriority', {
+tooltip: { trigger: 'item' },
+legend: { bottom: 0 },
+series: [{
+type: 'pie',
+radius: ['40%', '70%'],
+center: ['50%', '45%'],
+data: [
+{ value: prCount.high, name: '高优先级', itemStyle: { color: '#e74c3c' } },
+{ value: prCount.medium, name: '中优先级', itemStyle: { color: '#f39c12' } },
+{ value: prCount.low, name: '低优先级', itemStyle: { color: '#27ae60' } }
+],
+label: { formatter: '{b}\n{d}%' }
+}]
+});
+const days = 30;
+const trendData = [];
+const dateLabels = [];
+for (let i = days - 1; i >= 0; i--) {
+const d = new Date(); d.setDate(d.getDate() - i); d.setHours(0,0,0,0);
+const dayKey = d.toISOString().slice(0,10);
+dateLabels.push((d.getMonth()+1) + '/' + d.getDate());
+let cumulative = 0;
+state.tasks.forEach(t => {
+if (t.status === 'done' && t.deadline) {
+const td = new Date(t.deadline); td.setHours(0,0,0,0);
+if (td <= d) cumulative++;
+}
+});
+trendData.push(cumulative);
+}
+loadChart('chartTrend', {
+tooltip: { trigger: 'axis' },
+grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
+xAxis: { type: 'category', data: dateLabels, axisLabel: { interval: 4 } },
+yAxis: { type: 'value' },
+series: [{ type: 'line', smooth: true, data: trendData, areaStyle: { color: 'rgba(102, 126, 234, 0.3)' }, lineStyle: { color: '#667eea' }, itemStyle: { color: '#667eea' } }]
+});
+const memberHours = state.members.map(m => ({
+name: m.name,
+value: state.tasks.filter(t => t.assigneeId === m.id).reduce((s, t) => s + (t.actualHours || 0), 0),
+itemStyle: { color: m.color }
+})).filter(d => d.value > 0);
+if (memberHours.length === 0) memberHours.push({ name: '暂无', value: 1, itemStyle: { color: '#ecf0f1' } });
+loadChart('chartHours', {
+tooltip: { trigger: 'item' },
+legend: { bottom: 0 },
+series: [{
+type: 'pie',
+radius: '60%',
+center: ['50%', '45%'],
+data: memberHours,
+label: { formatter: '{b}\n{d}%' }
+}]
+});
+}
+
+function loadChart(id, option) {
+if (state.charts[id]) {
+state.charts[id].setOption(option, true);
+} else {
+const c = echarts.init(document.getElementById(id));
+c.setOption(option);
+state.charts[id] = c;
+}
+}
+
+// ========== 导出 Excel ==========
+document.getElementById('exportBtn').addEventListener('click', () => {
+const memberMap = {};
+state.members.forEach(m => memberMap[m.id] = m.name);
+const exportData = state.tasks.map(t => ({
+'标题': t.title,
+'描述': t.desc || '',
+'优先级': priorityText(t.priority),
+'状态': statusText(t.status),
+'指派成员': memberMap[t.assigneeId] || '未指派',
+'开始日期': t.startDate || '',
+'截止日期': t.deadline || '',
+'标签': (t.tags || []).join(', '),
+'预计工时': t.estimatedHours || 0,
+'实际工时': t.actualHours || 0,
+'进度(%)': t.progress || 0
+}));
+const memberData = state.members.map(m => {
+const tasks = state.tasks.filter(t => t.assigneeId === m.id);
+const done = tasks.filter(t => t.status === 'done').length;
+return {
+'姓名': m.name, '角色': m.role || '',
+'任务总数': tasks.length, '已完成': done,
+'完成率(%)': tasks.length ? Math.round(done / tasks.length * 100) : 0,
+'预计工时': tasks.reduce((s,t) => s + (t.estimatedHours||0), 0),
+'实际工时': tasks.reduce((s,t) => s + (t.actualHours||0), 0)
+};
+});
+const wb = XLSX.utils.book_new();
+const ws1 = XLSX.utils.json_to_sheet(exportData);
+ws1['!cols'] = [{wch:20},{wch:30},{wch:8},{wch:10},{wch:12},{wch:12},{wch:12},{wch:15},{wch:10},{wch:10},{wch:8}];
+XLSX.utils.book_append_sheet(wb, ws1, '任务列表');
+if (memberData.length > 0) {
+const ws2 = XLSX.utils.json_to_sheet(memberData);
+ws2['!cols'] = [{wch:10},{wch:15},{wch:10},{wch:10},{wch:10},{wch:10},{wch:10}];
+XLSX.utils.book_append_sheet(wb, ws2, '成员统计');
+}
+const fname = '任务数据_' + new Date().toISOString().slice(0,10) + '.xlsx';
+XLSX.writeFile(wb, fname);
+toast('已导出 ' + fname);
+});
+
+// ========== 工具函数 ==========
+function priorityText(p) { return p === 'high' ? '高' : p === 'medium' ? '中' : '低'; }
+function statusText(s) { return s === 'done' ? '已完成' : s === 'progress' ? '进行中' : '待办'; }
+function escapeHtml(s) { if (s == null) return ''; return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function toast(msg) {
+const t = document.createElement('div');
+t.className = 'toast';
+t.textContent = msg;
+document.body.appendChild(t);
+setTimeout(() => t.remove(), 2000);
+}
+
+window.addEventListener('resize', () => {
+Object.values(state.charts).forEach(c => c && c.resize());
+});
+
+// ========== 初始化 ==========
+loadData();
+updateMemberSelectors();
+renderMembers();
+renderTasks();
+</script>
+</body>
+</html>
